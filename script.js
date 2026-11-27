@@ -6,6 +6,8 @@ let gameRunning = false;
 let paused = false;
 let goldenMole = false;
 let moleSpeed = 1300;
+let remainingTime = 1300;
+let moleDeadline = 0;
 
 let moleTimer, gameTimer;
 
@@ -14,12 +16,17 @@ let bestScore = Number(localStorage.getItem("bestScore")) || 0;
 const holes = document.querySelectorAll(".hole");
 const startBtn = document.getElementById("startBtn");
 const pauseBtn = document.getElementById("pauseBtn");
+const scoreEl = document.getElementById("score");
+const timeEl = document.getElementById("time");
+const message = document.getElementById("message");
 
 document.getElementById("bestScore").innerText = bestScore;
 
 // Show a random mole
 function showMole() {
-    holes.forEach(hole => hole.classList.remove("active", "golden"));
+    holes.forEach(hole =>
+        hole.classList.remove("active", "golden")
+    );
 
     activeMole = Math.floor(Math.random() * holes.length);
     goldenMole = Math.random() < 0.2;
@@ -32,8 +39,11 @@ function showMole() {
 }
 
 // Move the mole
-function scheduleMole() {
+function scheduleMole(delay = moleSpeed) {
     clearTimeout(moleTimer);
+
+    remainingTime = delay;
+    moleDeadline = Date.now() + delay;
 
     moleTimer = setTimeout(() => {
         if (!gameRunning) return;
@@ -44,12 +54,15 @@ function scheduleMole() {
 
         showMole();
         scheduleMole();
-    }, moleSpeed);
+    }, delay);
 }
 
 // Update score and best score
 function updateScore() {
-    document.getElementById("score").innerText = score;
+    scoreEl.innerText = score;
+    scoreEl.classList.remove("updated");
+    void scoreEl.offsetWidth;
+    scoreEl.classList.add("updated");
 
     if (score > bestScore) {
         bestScore = score;
@@ -62,10 +75,23 @@ function updateScore() {
 function hitMole(index) {
     if (!gameRunning || index !== activeMole) return;
 
-    score += goldenMole ? 2 : 1;
+    let wasGolden = goldenMole;
+
+    holes[index].classList.add("hit");
+
+    setTimeout(() => {
+        holes[index].classList.remove("hit");
+    }, 250);
+
+    score += wasGolden ? 2 : 1;
     updateScore();
 
+    message.innerText = wasGolden
+        ? "✨ Golden Hit! +2"
+        : "Great Hit! +1";
+
     clearTimeout(moleTimer);
+
     showMole();
     scheduleMole();
 }
@@ -76,7 +102,7 @@ function startTimer() {
 
     gameTimer = setInterval(() => {
         time--;
-        document.getElementById("time").innerText = time;
+        timeEl.innerText = time;
 
         if (time <= 0) endGame();
     }, 1000);
@@ -90,12 +116,13 @@ function startGame() {
     score = 0;
     time = 30;
     moleSpeed = 1300;
+    remainingTime = moleSpeed;
     gameRunning = true;
     paused = false;
 
-    document.getElementById("score").innerText = score;
-    document.getElementById("time").innerText = time;
-    document.getElementById("message").innerText = "Catch the moles!";
+    scoreEl.innerText = score;
+    timeEl.innerText = time;
+    message.innerText = "Catch the moles!";
 
     startBtn.disabled = true;
     startBtn.innerText = "PLAYING...";
@@ -115,9 +142,9 @@ function togglePause() {
         gameRunning = true;
 
         pauseBtn.innerText = "PAUSE";
-        document.getElementById("message").innerText = "Catch the moles!";
+        message.innerText = "Catch the moles!";
 
-        scheduleMole();
+        scheduleMole(remainingTime);
         startTimer();
     } else {
         paused = true;
@@ -126,8 +153,10 @@ function togglePause() {
         clearTimeout(moleTimer);
         clearInterval(gameTimer);
 
+        remainingTime = Math.max(0, moleDeadline - Date.now());
+
         pauseBtn.innerText = "RESUME";
-        document.getElementById("message").innerText = "Game Paused!";
+        message.innerText = "Game Paused!";
     }
 }
 
@@ -139,13 +168,19 @@ function endGame() {
     clearTimeout(moleTimer);
     clearInterval(gameTimer);
 
-    holes.forEach(hole => hole.classList.remove("active", "golden"));
+    holes.forEach(hole =>
+        hole.classList.remove("active", "golden", "hit")
+    );
 
     activeMole = -1;
     pauseBtn.disabled = true;
 
-    document.getElementById("message").innerText =
-        "Game Over! Your Score: " + score;
+    let result = score >= 25 ? "Amazing! 🏆" :
+                 score >= 15 ? "Great Job! 🎉" :
+                 score >= 5 ? "Good Try! 💗" :
+                 "Try Again! 🌸";
+
+    message.innerText = result + " Score: " + score;
 
     startBtn.disabled = false;
     startBtn.innerText = "PLAY AGAIN";
